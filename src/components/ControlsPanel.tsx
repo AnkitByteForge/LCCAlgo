@@ -90,6 +90,7 @@ export const ControlsPanel: React.FC<ControlsPanelProps> = ({
       </motion.div>
 
       {/* Parameters */}
+
       <motion.div 
         initial={{ opacity: 0, x: -20 }}
         animate={{ opacity: 1, x: 0 }}
@@ -165,6 +166,20 @@ export const ControlsPanel: React.FC<ControlsPanelProps> = ({
               />
             </div>
           </div>
+         
+<div>
+  <label className="text-gray-400 text-sm block mb-2">
+    Fork Probability: {((config.forkProbability || 0.1) * 100).toFixed(0)}%
+  </label>
+  <input
+    type="range"
+    min="0"
+    max="50"
+    value={(config.forkProbability || 0.1) * 100}
+    onChange={(e) => onConfigUpdate({ forkProbability: parseInt(e.target.value) / 100 })}
+    className="w-full accent-[#66fcf1]"
+  />
+</div>
         </div>
       </motion.div>
 

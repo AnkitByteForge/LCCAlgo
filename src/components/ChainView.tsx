@@ -1,19 +1,19 @@
 import React from 'react';
 import { motion } from 'framer-motion';
 import { Node, Block } from '../types';
-import { Crown, User } from 'lucide-react';
+import { Crown, User, Shield, Link } from 'lucide-react';
 
 interface ChainViewProps {
   nodes: Node[];
   commonPrefix: number;
-  confirmationDepth: number; // Keep for future use but mark as optional if not used
+  confirmationDepth: number;
   onBlockClick: (block: Block) => void;
 }
 
 export const ChainView: React.FC<ChainViewProps> = ({ 
   nodes, 
   commonPrefix, 
-  confirmationDepth, // This is now available if needed
+  confirmationDepth,
   onBlockClick 
 }) => {
   const getBlockColor = (nodeId: string, nodes: Node[]) => {
@@ -25,12 +25,54 @@ export const ChainView: React.FC<ChainViewProps> = ({
     return colors[nodeIndex % colors.length];
   };
 
-  const isBlockOrphaned = (block: Block, node: Node) => {
-    return node.head && block.height <= node.head.height && block.id !== node.chain.find(b => b.height === block.height)?.id;
+  const isBlockOrphaned = (block: Block): boolean => {
+    return !!block.isOrphaned;
+  };
+
+  const getBlockStatus = (block: Block, node: Node) => {
+    const isCommon = block.height < commonPrefix;
+    const isFinalized = block.isFinalized || (node.chain.length - block.height) >= confirmationDepth;
+    const isOrphaned = isBlockOrphaned(block);
+    const isHead = node.head?.id === block.id;
+    
+    return { isCommon, isFinalized, isOrphaned, isHead };
   };
 
   return (
     <div className="space-y-6">
+      {/* Common Prefix Indicator */}
+      <motion.div 
+        initial={{ opacity: 0, y: -20 }}
+        animate={{ opacity: 1, y: 0 }}
+        className="bg-gradient-to-r from-green-900/30 to-transparent p-3 rounded-lg border border-green-500"
+      >
+        <div className="flex items-center gap-3">
+          <Link className="text-green-400" size={20} />
+          <div className="flex-1">
+            <div className="font-semibold text-green-300">
+              Common Prefix: {commonPrefix} blocks
+            </div>
+            <div className="text-sm text-gray-400">
+              Blocks {commonPrefix > 0 ? `0-${commonPrefix-1}` : '0'} are agreed by all {nodes.length} nodes
+            </div>
+          </div>
+          <div className="flex gap-1">
+            {Array.from({ length: Math.min(commonPrefix, 8) }).map((_, i) => (
+              <div 
+                key={i} 
+                className="w-6 h-6 bg-green-500 rounded flex items-center justify-center text-xs font-bold"
+              >
+                {i}
+              </div>
+            ))}
+            {commonPrefix > 8 && (
+              <div className="text-gray-400 text-sm">+{commonPrefix - 8}</div>
+            )}
+          </div>
+        </div>
+      </motion.div>
+
+      {/* Node Chains */}
       {nodes.map((node, nodeIndex) => (
         <motion.div
           key={node.id}
@@ -69,13 +111,11 @@ export const ChainView: React.FC<ChainViewProps> = ({
             </div>
           </div>
 
-          {/* Blockchain */}
+          {/* Blockchain Visualization */}
           <div className="flex gap-2 overflow-x-auto pb-4">
-            {node.getChain().map((block: Block, blockIndex: number) => {
-              const isCommon = blockIndex < commonPrefix;
-              const isFinalized = (node.chain.length - block.height) >= confirmationDepth; // Now using confirmationDepth!
-              const isOrphaned = isBlockOrphaned(block, node);
-              const isHead = node.head?.id === block.id;
+            {node.getChain().map((block: Block) => {
+              const { isCommon, isFinalized, isOrphaned, isHead } = getBlockStatus(block, node);
+              const blockColor = getBlockColor(block.leaderId, nodes);
 
               return (
                 <motion.div
@@ -87,23 +127,24 @@ export const ChainView: React.FC<ChainViewProps> = ({
                   whileTap={{ scale: 0.95 }}
                   onClick={() => onBlockClick(block)}
                   className={`
-                    relative min-w-[80px] h-20 rounded-lg p-2 cursor-pointer transition-all
+                    relative min-w-[90px] h-24 rounded-lg p-2 cursor-pointer transition-all
                     flex flex-col justify-between border-2
                     ${isOrphaned 
-                      ? 'bg-gray-800 border-gray-600 opacity-50' 
+                      ? 'bg-gray-800 border-gray-600 opacity-60' 
                       : isCommon
-                      ? 'bg-green-900/20 border-green-500'
-                      : 'bg-blue-900/20 border-blue-500'
+                      ? 'bg-gradient-to-br from-green-900/40 to-green-900/10 border-green-500'
+                      : `bg-[${blockColor}]/10 border-[${blockColor}]`
                     }
-                    ${isFinalized && !isOrphaned ? 'border-[#66fcf1] shadow-lg shadow-[#66fcf1]/20' : ''}
-                    ${isHead ? 'ring-2 ring-white ring-opacity-50' : ''}
+                    ${isFinalized ? 'border-[#66fcf1] shadow-lg shadow-[#66fcf1]/30' : ''}
+                    ${isHead ? 'ring-2 ring-white ring-opacity-70' : ''}
                   `}
+                  style={{ borderColor: isCommon ? '#10b981' : blockColor }}
                 >
                   {/* Block header */}
                   <div className="flex justify-between items-start">
                     <div 
                       className="w-3 h-3 rounded-full"
-                      style={{ backgroundColor: getBlockColor(block.leaderId, nodes) }}
+                      style={{ backgroundColor: blockColor }}
                     />
                     <span className="text-xs font-mono text-gray-300">
                       #{block.height}
@@ -112,21 +153,35 @@ export const ChainView: React.FC<ChainViewProps> = ({
 
                   {/* Block content */}
                   <div className="text-center">
-                    <div className="text-[10px] font-mono text-gray-400 truncate">
+                    <div className="text-[10px] font-mono text-gray-400 truncate mb-1">
                       {block.hash.slice(0, 6)}...
+                    </div>
+                    <div className="text-xs text-gray-300">
+                      R{block.round}
                     </div>
                   </div>
 
-                  {/* Indicators */}
+                  {/* Status indicators */}
                   <div className="flex justify-between items-center">
-                    {isCommon && (
-                      <div className="w-2 h-2 bg-green-400 rounded-full" title="Common Prefix" />
-                    )}
-                    {isFinalized && !isOrphaned && (
-                      <div className="w-2 h-2 bg-[#66fcf1] rounded-full" title="Finalized" />
-                    )}
-                    {isOrphaned && (
-                      <div className="w-2 h-2 bg-gray-400 rounded-full" title="Orphaned" />
+                    <div className="flex gap-1">
+                      {isCommon && (
+                        <div className="w-2 h-2 bg-green-400 rounded-full" title="Common Prefix">
+                          <div className="w-2 h-2 bg-green-400 rounded-full animate-ping absolute" />
+                        </div>
+                      )}
+                      {isFinalized && !isOrphaned && (
+                        <div title="Finalized">
+                          <Shield size={12} className="text-[#66fcf1]" />
+                        </div>
+                      )}
+                      {isOrphaned && (
+                        <div className="w-2 h-2 bg-gray-400 rounded-full" title="Orphaned" />
+                      )}
+                    </div>
+                    
+                    {/* Fork indicator */}
+                    {!isCommon && !isOrphaned && block.height >= commonPrefix && (
+                      <div className="text-xs text-yellow-400">⚡</div>
                     )}
                   </div>
 
@@ -139,6 +194,21 @@ export const ChainView: React.FC<ChainViewProps> = ({
                 </motion.div>
               );
             })}
+          </div>
+
+          {/* Chain Stats */}
+          <div className="flex justify-between text-xs text-gray-400 mt-2">
+            <div>
+              Blocks: {node.chain.filter(b => !b.isOrphaned).length}
+              {node.chain.filter(b => b.isOrphaned).length > 0 && (
+                <span className="text-gray-500 ml-1">
+                  (+{node.chain.filter(b => b.isOrphaned).length} orphaned)
+                </span>
+              )}
+            </div>
+            <div>
+              Finalized: {node.chain.filter(b => b.isFinalized).length}
+            </div>
           </div>
         </motion.div>
       ))}

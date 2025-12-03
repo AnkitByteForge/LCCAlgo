@@ -17,7 +17,8 @@ export class Block implements BlockType {
     this.round = round;
     this.leaderId = leaderId;
     this.timestamp = Date.now();
-    this.height = parentHeight + 1;
+    // Genesis block (round 0) should have height 0
+    this.height = round === 0 && parentId === null ? 0 : parentHeight + 1;
     this.hash = this.generateHash();
     this.transactions = this.generateDummyTransactions();
     this.isFinalized = false;

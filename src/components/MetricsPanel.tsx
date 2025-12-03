@@ -15,7 +15,8 @@ export const MetricsPanel: React.FC<MetricsPanelProps> = ({ roundHistory, nodes 
   const blocksCreatedData = roundHistory.map(round => round.blocksCreated);
 
   const currentHeight = chainGrowthData[chainGrowthData.length - 1] || 0;
-  const totalForks = forkRateData.reduce((sum, forks) => sum + forks, 0);
+  // Show current active forks from latest round, not cumulative total
+  const currentActiveForks = roundHistory.length > 0 ? roundHistory[roundHistory.length - 1].forks : 0;
   
 
   const SimpleBarChart: React.FC<{ data: number[]; title: string; color: string }> = ({ 
@@ -85,8 +86,8 @@ export const MetricsPanel: React.FC<MetricsPanelProps> = ({ roundHistory, nodes 
           className="bg-[#0b0c10] rounded-lg p-3 text-center border border-[#1f2833]"
         >
           <GitBranch size={20} className="mx-auto text-yellow-400 mb-1" />
-          <div className="text-2xl font-bold text-white">{totalForks}</div>
-          <div className="text-xs text-gray-400">Total Forks</div>
+          <div className="text-2xl font-bold text-white">{currentActiveForks}</div>
+          <div className="text-xs text-gray-400">Active Forks</div>
         </motion.div>
       </div>
 
@@ -145,7 +146,7 @@ export const MetricsPanel: React.FC<MetricsPanelProps> = ({ roundHistory, nodes 
                 )}
               </span>
               <span className="text-white font-mono">
-                {node.chain.length - 1} blocks
+                {node.chain.length} blocks (height: {node.chain.length - 1})
               </span>
             </div>
           ))}

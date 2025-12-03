@@ -8,6 +8,7 @@ export interface Block {
   hash: string;
   transactions: string[];
   isFinalized: boolean;
+  isOrphaned?: boolean;
 }
 
 export interface Node {
@@ -22,11 +23,13 @@ export interface Node {
   isAdversary: boolean;
   privateChain?: Block[];
   
-  // Add method signatures
+  // Methods
   addBlock(block: Block): void;
   getChain(): Block[];
   getLastBlock(): Block | null;
   getChainSize(): number;
+  hasBlockAtHeight(height: number, blockId: string): boolean;
+  getBlockAtHeight(height: number): Block | null;
 }
 
 export interface NetworkConfig {
@@ -36,6 +39,7 @@ export interface NetworkConfig {
   messageLossProbability: number;
   confirmationDepth: number;
   scenario: ScenarioType;
+  forkProbability?: number; // NEW: Control fork frequency
 }
 
 export type ScenarioType = 'normal' | 'high-latency' | 'selfish-miner' | 'network-partition';
@@ -50,6 +54,7 @@ export interface SimulationState {
   forkRate: number;
   currentLeader: string | null;
   roundHistory: RoundHistory[];
+  activeForks: number; // NEW: Track active forks
 }
 
 export interface RoundHistory {
@@ -58,4 +63,5 @@ export interface RoundHistory {
   blocksCreated: number;
   chainHeight: number;
   forks: number;
+  commonPrefix: number; // NEW: Track common prefix per round
 }

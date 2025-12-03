@@ -13,19 +13,40 @@ import { Network } from './simulation/Network';
 import { NetworkConfig, SimulationState, Block, ScenarioType } from './types';
 
 const defaultConfig: NetworkConfig = {
-  nodeCount: 5,
+  nodeCount: 6, // Increased for better fork visibility
   minLatency: 100,
-  maxLatency: 500,
-  messageLossProbability: 0.1,
+  maxLatency: 1000, // Increased for fork creation
+  messageLossProbability: 0.2, // Increased for more realistic simulation
   confirmationDepth: 3,
-  scenario: 'normal'
+  scenario: 'normal',
+  forkProbability: 0.02 // Added: 2% chance of fork each round
 };
 
 const scenarioConfigs: Record<ScenarioType, Partial<NetworkConfig>> = {
-  'normal': { messageLossProbability: 0.1, minLatency: 100, maxLatency: 500 },
-  'high-latency': { messageLossProbability: 0.3, minLatency: 500, maxLatency: 2000 },
-  'selfish-miner': { messageLossProbability: 0.2, minLatency: 200, maxLatency: 800 },
-  'network-partition': { messageLossProbability: 0.4, minLatency: 300, maxLatency: 1500 }
+  'normal': { 
+    messageLossProbability: 0.15, 
+    minLatency: 100, 
+    maxLatency: 500,
+    forkProbability: 0.02
+  },
+  'high-latency': { 
+    messageLossProbability: 0.35, 
+    minLatency: 500, 
+    maxLatency: 2500,
+    forkProbability: 0.4
+  },
+  'selfish-miner': { 
+    messageLossProbability: 0.25, 
+    minLatency: 200, 
+    maxLatency: 1200,
+    forkProbability: 0.3
+  },
+  'network-partition': { 
+    messageLossProbability: 0.45, 
+    minLatency: 300, 
+    maxLatency: 2000,
+    forkProbability: 0.5
+  }
 };
 
 function App() {
@@ -52,7 +73,8 @@ function App() {
         totalBlocks: newNetwork.getNodes().reduce((sum, node) => sum + node.chain.length, 0),
         forkRate: 0,
         currentLeader: null,
-        roundHistory: []
+        roundHistory: [],
+        activeForks: 0
       };
       setSimulationState(initialState);
     }
@@ -60,14 +82,33 @@ function App() {
 
   // Simulation loop
   useEffect(() => {
-    if (!isRunning || !network) return;
+    if (!network) return;
 
-    const interval = setInterval(() => {
-      const newState = network.runRound();
-      setSimulationState(newState);
-    }, 2000);
+    let cancelled = false;
+    const tickMs = 2000;
 
-    return () => clearInterval(interval);
+    const runSequential = async () => {
+      while (!cancelled && isRunning && network) {
+        try {
+          const newState = await network.runRound();
+          setSimulationState(newState);
+        } catch (err) {
+          // Log and continue
+          // eslint-disable-next-line no-console
+          console.error('Error during runRound:', err);
+        }
+
+        // Wait tickMs or stop early if cancelled
+        await new Promise<void>(resolve => {
+          const t = setTimeout(() => resolve(), tickMs);
+          if (cancelled) clearTimeout(t);
+        });
+      }
+    };
+
+    if (isRunning) runSequential();
+
+    return () => { cancelled = true; };
   }, [isRunning, network]);
 
   const handleStart = () => {
@@ -78,9 +119,9 @@ function App() {
     setIsRunning(false);
   };
 
-  const handleNextRound = () => {
+  const handleNextRound = async () => {
     if (network) {
-      const newState = network.runRound();
+      const newState = await network.runRound();
       setSimulationState(newState);
     }
   };
@@ -98,7 +139,8 @@ function App() {
         totalBlocks: nodes.reduce((sum, node) => sum + node.chain.length, 0),
         forkRate: 0,
         currentLeader: null,
-        roundHistory: []
+        roundHistory: [],
+        activeForks: 0
       };
       setSimulationState(initialState);
       setIsRunning(false);

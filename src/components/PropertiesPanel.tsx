@@ -1,6 +1,6 @@
 import React from 'react';
 import { motion } from 'framer-motion';
-import { Check, X, Clock, Shield, Link2, TrendingUp } from 'lucide-react';
+import { Check, X, Clock, Shield, Link2, TrendingUp, GitBranch } from 'lucide-react';
 import { SimulationState, NetworkConfig } from '../types';
 
 interface PropertiesPanelProps {
@@ -25,16 +25,30 @@ export const PropertiesPanel: React.FC<PropertiesPanelProps> = ({
     );
   }
 
-  const { commonPrefix, finalizedBlocks, totalBlocks, forkRate, currentRound, nodes } = simulationState;
+  const { 
+    commonPrefix, 
+    finalizedBlocks, 
+    totalBlocks, 
+    forkRate, 
+    currentRound, 
+    nodes,
+    activeForks
+  } = simulationState;
 
   // Property checks
-  const commonPrefixSatisfied = commonPrefix >= 1; // At least genesis block in common
+  const commonPrefixSatisfied = commonPrefix >= Math.max(1, currentRound * 0.3); // Should grow with rounds
   const finalitySatisfied = finalizedBlocks > 0 && currentRound > config.confirmationDepth;
-  const livenessSatisfied = currentRound > 0 && nodes.some(n => n.chain.length > 1);
+  const livenessSatisfied = currentRound > 2 && nodes.some(n => n.chain.length > currentRound * 0.5);
 
   // Calculate metrics
   const finalizedPercentage = totalBlocks > 0 ? (finalizedBlocks / totalBlocks * 100).toFixed(1) : '0';
-  const averageChainLength = nodes.reduce((sum, node) => sum + node.chain.length, 0) / nodes.length;
+  const averageChainLength = nodes.reduce((sum, node) => sum + node.chain.filter(b => !b.isOrphaned).length, 0) / nodes.length;
+  
+  // Calculate chain growth rate (liveness metric)
+  const chainGrowthRate = simulationState.roundHistory.length > 1 
+    ? (simulationState.roundHistory[simulationState.roundHistory.length - 1].chainHeight - 
+       simulationState.roundHistory[0].chainHeight) / simulationState.roundHistory.length
+    : 0;
 
   return (
     <div className="rounded-2xl bg-[#1f2833] p-4 shadow-lg">
@@ -50,10 +64,21 @@ export const PropertiesPanel: React.FC<PropertiesPanelProps> = ({
           className="flex items-center justify-between p-3 rounded-lg bg-[#0b0c10] border border-[#1f2833]"
         >
           <div className="flex items-center gap-3">
-            <Link2 size={20} className="text-blue-400" />
+            <div className="relative">
+              <Link2 size={20} className="text-blue-400" />
+              {commonPrefix > 1 && (
+                <motion.div
+                  initial={{ scale: 0 }}
+                  animate={{ scale: 1 }}
+                  className="absolute -top-1 -right-1 w-3 h-3 bg-green-400 rounded-full"
+                />
+              )}
+            </div>
             <div>
               <div className="font-semibold text-white">Common Prefix</div>
-              <div className="text-gray-400 text-sm">Blocks common to all chains</div>
+              <div className="text-gray-400 text-sm">
+                {commonPrefix} blocks agreed by all nodes
+              </div>
             </div>
           </div>
           <div className="flex items-center gap-2">
@@ -73,10 +98,21 @@ export const PropertiesPanel: React.FC<PropertiesPanelProps> = ({
           className="flex items-center justify-between p-3 rounded-lg bg-[#0b0c10] border border-[#1f2833]"
         >
           <div className="flex items-center gap-3">
-            <Shield size={20} className="text-purple-400" />
+            <div className="relative">
+              <Shield size={20} className="text-purple-400" />
+              {finalizedBlocks > 0 && (
+                <motion.div
+                  initial={{ scale: 0 }}
+                  animate={{ scale: 1 }}
+                  className="absolute -top-1 -right-1 w-3 h-3 bg-[#66fcf1] rounded-full"
+                />
+              )}
+            </div>
             <div>
-              <div className="font-semibold text-white">Finality</div>
-              <div className="text-gray-400 text-sm">k-deep confirmation</div>
+              <div className="font-semibold text-white">Finality (k={config.confirmationDepth})</div>
+              <div className="text-gray-400 text-sm">
+                {finalizedBlocks} blocks finalized
+              </div>
             </div>
           </div>
           <div className="flex items-center gap-2">
@@ -99,7 +135,9 @@ export const PropertiesPanel: React.FC<PropertiesPanelProps> = ({
             <TrendingUp size={20} className="text-green-400" />
             <div>
               <div className="font-semibold text-white">Liveness</div>
-              <div className="text-gray-400 text-sm">Chain growth continues</div>
+              <div className="text-gray-400 text-sm">
+                Chain growth: {chainGrowthRate.toFixed(2)} blocks/round
+              </div>
             </div>
           </div>
           <div className="flex items-center gap-2">
@@ -113,11 +151,45 @@ export const PropertiesPanel: React.FC<PropertiesPanelProps> = ({
         </motion.div>
       </div>
 
-      {/* Current Round Info */}
+      {/* Fork Information */}
       <motion.div
         initial={{ opacity: 0, y: 20 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ delay: 0.3 }}
+        className="bg-[#0b0c10] rounded-lg p-4 border border-[#1f2833] mb-4"
+      >
+        <h3 className="font-semibold text-[#66fcf1] mb-3 flex items-center gap-2">
+          <GitBranch size={16} />
+          Fork Information
+        </h3>
+        
+        <div className="space-y-2 text-sm">
+          <div className="flex justify-between">
+            <span className="text-gray-400">Active Forks:</span>
+            <span className={`font-mono ${activeForks > 0 ? 'text-yellow-400' : 'text-green-400'}`}>
+              {activeForks}
+            </span>
+          </div>
+          <div className="flex justify-between">
+            <span className="text-gray-400">Fork Rate:</span>
+            <span className="font-mono text-white">
+              {(forkRate * 100).toFixed(1)}%
+            </span>
+          </div>
+          <div className="flex justify-between">
+            <span className="text-gray-400">Fork Probability:</span>
+            <span className="font-mono text-white">
+              {((config.forkProbability || 0.1) * 100).toFixed(0)}%
+            </span>
+          </div>
+        </div>
+      </motion.div>
+
+      {/* Current Round Info */}
+      <motion.div
+        initial={{ opacity: 0, y: 20 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ delay: 0.4 }}
         className="bg-[#0b0c10] rounded-lg p-4 border border-[#1f2833]"
       >
         <h3 className="font-semibold text-[#66fcf1] mb-3 flex items-center gap-2">
@@ -139,8 +211,10 @@ export const PropertiesPanel: React.FC<PropertiesPanelProps> = ({
             <span className="text-white font-mono">{finalizedPercentage}%</span>
           </div>
           <div className="flex justify-between">
-            <span className="text-gray-400">Fork Rate:</span>
-            <span className="text-white font-mono">{(forkRate * 100).toFixed(1)}%</span>
+            <span className="text-gray-400">Common Prefix Ratio:</span>
+            <span className="text-white font-mono">
+              {totalBlocks > 0 ? ((commonPrefix / totalBlocks) * 100).toFixed(1) : 0}%
+            </span>
           </div>
           {simulationState.currentLeader && (
             <div className="flex justify-between">
